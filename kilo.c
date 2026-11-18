@@ -44,6 +44,8 @@ void enableRawMode(void) {
     die("tcsetattr");
 }
 
+
+/* init */
 int main(void) {
   enableRawMode();
 
@@ -51,7 +53,7 @@ int main(void) {
     char c = '\0';
     // read the stdin buffer continuously till we get a terminate character (q)
     if (read(STDIN_FILENO, &c, 1) == -1 && errno != EAGAIN)
-      die("read failure");
+      die("read");
     if (iscntrl(c)) {
       printf("%d\r\n", c);
     } else {
