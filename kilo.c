@@ -6,6 +6,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#define CTRL_KEY(k) ((k) & 0x1f)
+
 struct termios orig_termios;
 
 void die(const char *s) {
@@ -44,7 +46,6 @@ void enableRawMode(void) {
     die("tcsetattr");
 }
 
-
 /* init */
 int main(void) {
   enableRawMode();
@@ -59,7 +60,7 @@ int main(void) {
     } else {
       printf("%d ('%c')\r\n", c, c);
     }
-    if (c == 'q')
+    if (c == CTRL_KEY('q')) // terminate on ctrl+q
       break;
   }
 
