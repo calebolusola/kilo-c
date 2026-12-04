@@ -1,5 +1,3 @@
-#include <asm-generic/errno-base.h>
-#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +11,10 @@ struct termios orig_termios;
 
 /* TERMINAL */
 void die(const char *s) {
+  // clear the screen on program exit.
+  write(STDOUT_FILENO, "\x1b[2J", 4);
+  write(STDOUT_FILENO, "\x1b[H", 3);
+  
   perror(s);
   exit(1);
 }
@@ -51,7 +53,6 @@ void enableRawMode(void) {
 char editorReadKey() {
   // wait for one keypress and return it
   int nread;
-  // char c;
   char c = '\0';
   while ((nread = read(STDIN_FILENO, &c, 1)) != 1) {
     if (nread == -1 && errno != EAGAIN)
@@ -66,9 +67,18 @@ void editorProcessKeypress() {
 
   switch (c) {
   case CTRL_KEY('q'):
+    write(STDOUT_FILENO, "\x1b[2J", 4);
+    write(STDOUT_FILENO, "\x1b[H", 3);
     exit(0);
     break;
   }
+}
+
+void editorRefreshScreen() {
+    // escape character (\x1b[) and erase in display command with clear entire screen argument (2J).
+    write(STDOUT_FILENO, "\x1b[2J", 4);
+    // escape character (\x1b[) and reposition cursor command (H).
+    write(STDOUT_FILENO, "\x1b[H", 3);
 }
 
 /* INIT */
@@ -76,6 +86,7 @@ int main(void) {
   enableRawMode();
 
   while (1) {
+    editorRefreshScreen();
     editorProcessKeypress();
   }
 
