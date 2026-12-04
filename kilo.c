@@ -20,7 +20,7 @@ void die(const char *s) {
 }
 
 void disableRawMode(void) {
-  if (tcsetattr(STDERR_FILENO, TCSAFLUSH, &orig_termios) == -1)
+  if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig_termios) == -1)
     die("tcsetattr");
 }
 
