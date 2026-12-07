@@ -50,7 +50,7 @@ void enableRawMode(void) {
     die("tcsetattr");
 }
 
-char editorReadKey() {
+char editorReadKey(void) {
   // wait for one keypress and return it
   int nread;
   char c = '\0';
@@ -62,7 +62,7 @@ char editorReadKey() {
 }
 
 /* INPUT */
-void editorProcessKeypress() {
+void editorProcessKeypress(void) {
   char c = editorReadKey();
 
   switch (c) {
@@ -74,10 +74,22 @@ void editorProcessKeypress() {
   }
 }
 
-void editorRefreshScreen() {
+/* OUTPUT */
+void editorDrawRows(void) {
+    int y;
+    for (y = 0; y < 24; y++) {
+        write(STDOUT_FILENO, "~\r\n", 3);
+    };
+}
+
+void editorRefreshScreen(void) {
     // escape character (\x1b[) and erase in display command with clear entire screen argument (2J).
     write(STDOUT_FILENO, "\x1b[2J", 4);
     // escape character (\x1b[) and reposition cursor command (H).
+    write(STDOUT_FILENO, "\x1b[H", 3);
+
+    editorDrawRows();
+    
     write(STDOUT_FILENO, "\x1b[H", 3);
 }
 
