@@ -1,6 +1,8 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/ioctl.h>
+#include <sys/ttycom.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -9,7 +11,9 @@
 /* DATA */
 
 struct editorConfig {
-    struct termios orig_termios;
+    int screenrows;
+    int screencols;
+  struct termios orig_termios;
 };
 
 struct editorConfig E;
@@ -19,7 +23,7 @@ void die(const char *s) {
   // clear the screen on program exit.
   write(STDOUT_FILENO, "\x1b[2J", 4);
   write(STDOUT_FILENO, "\x1b[H", 3);
-  
+
   perror(s);
   exit(1);
 }
@@ -66,6 +70,18 @@ char editorReadKey(void) {
   return c;
 }
 
+int getWindowSize(int *rows, int *cols) {
+    struct winsize ws;
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == -1 || ws.ws_col == 0) {
+        return  -1;
+    } else {
+        *cols = ws.ws_col;
+        *rows = ws.ws_row;
+        return 0; 
+    }
+}
+
 /* INPUT */
 void editorProcessKeypress(void) {
   char c = editorReadKey();
@@ -81,26 +97,32 @@ void editorProcessKeypress(void) {
 
 /* OUTPUT */
 void editorDrawRows(void) {
-    int y;
-    for (y = 0; y < 24; y++) {
-        write(STDOUT_FILENO, "~\r\n", 3);
-    };
+  int y;
+  for (y = 0; y < 24; y++) {
+    write(STDOUT_FILENO, "~\r\n", 3);
+  };
 }
 
 void editorRefreshScreen(void) {
-    // escape character (\x1b[) and erase in display command with clear entire screen argument (2J).
-    write(STDOUT_FILENO, "\x1b[2J", 4);
-    // escape character (\x1b[) and reposition cursor command (H).
-    write(STDOUT_FILENO, "\x1b[H", 3);
+  // escape character (\x1b[) and erase in display command with clear entire
+  // screen argument (2J).
+  write(STDOUT_FILENO, "\x1b[2J", 4);
+  // escape character (\x1b[) and reposition cursor command (H).
+  write(STDOUT_FILENO, "\x1b[H", 3);
 
-    editorDrawRows();
-    
-    write(STDOUT_FILENO, "\x1b[H", 3);
+  editorDrawRows();
+
+  write(STDOUT_FILENO, "\x1b[H", 3);
 }
 
 /* INIT */
+void initEditor() {
+    if (getWindowSize(&E.screenrows, &E.screencols) == -1) die("getWindowSize");
+}
+
 int main(void) {
   enableRawMode();
+  initEditor();
 
   while (1) {
     editorRefreshScreen();
