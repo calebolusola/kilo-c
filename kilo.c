@@ -9,7 +9,6 @@
 #define CTRL_KEY(k) ((k) & 0x1f)
 
 /* DATA */
-
 struct editorConfig {
   int screenrows;
   int screencols;
@@ -20,7 +19,7 @@ struct editorConfig E;
 
 /* TERMINAL */
 void die(const char *s) {
-  // clear the screen on program exit.
+  // Clear the screen on program exit.
   write(STDOUT_FILENO, "\x1b[2J", 4);
   write(STDOUT_FILENO, "\x1b[H", 3);
 
@@ -29,6 +28,9 @@ void die(const char *s) {
 }
 
 void disableRawMode(void) {
+  // Reset the terminal config to original.
+  // TCSAFLUSH wairs for queued terminal output to finish transmitting. then
+  // discards unread input.
   if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &E.orig_termios) == -1)
     die("tcsetattr");
 }
@@ -60,7 +62,7 @@ void enableRawMode(void) {
 }
 
 char editorReadKey(void) {
-  // wait for one keypress and return it
+  // Wait for one keypress and return it
   int nread;
   char c = '\0';
   while ((nread = read(STDIN_FILENO, &c, 1)) != 1) {
@@ -75,9 +77,13 @@ int getCursorPosition(int *rows, int *cols) {
   char buf[32];
   unsigned int i = 0;
 
+  // The n command gives us device status report. Giving it argument-6 queries
+  // for the current cursor position
   if (write(STDOUT_FILENO, "\x1b[6n", 4) != 4)
     return -1;
 
+  // Read the terminal's response until we encounter 'R', which terminates the
+  // cursor position report. Then parse out the row & column values
   while (i < sizeof(buf) - 1) {
     if (read(STDIN_FILENO, &buf[i], 1) != 1)
       break;
@@ -98,8 +104,14 @@ int getCursorPosition(int *rows, int *cols) {
 int getWindowSize(int *rows, int *cols) {
   struct winsize ws;
 
+  // An ioctl call with a TIOCGWINSZ request places the rows & cols sizes into
+  // the winsize struct
   if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == -1 || ws.ws_col == 0 ||
       ws.ws_row == 0) {
+    // Fallback for terminals that don't have ioctl. We send the B command
+    // (moves cursor down) and C command (moves cursor right), with large
+    // arguments (999), to get the cursor to the bottom right of the screen,
+    // then we query the cursor position and parse out the row & col values.
     if (write(STDOUT_FILENO, "\x1b[999C\x1b[999B", 12) != 12)
       return -1;
     return getCursorPosition(rows, cols);
@@ -132,10 +144,10 @@ void editorDrawRows(void) {
 }
 
 void editorRefreshScreen(void) {
-  // escape character (\x1b[) and erase in display command with clear entire
-  // screen argument (2J).
+  // The escape character (\x1b[), and erase in display command with clear
+  // entire screen argument (2J).
   write(STDOUT_FILENO, "\x1b[2J", 4);
-  // escape character (\x1b[) and reposition cursor command (H).
+  // The escape character (\x1b[) and reposition cursor command (H).
   write(STDOUT_FILENO, "\x1b[H", 3);
 
   editorDrawRows();
