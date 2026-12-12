@@ -1,7 +1,9 @@
+#include <_stdio.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -72,7 +74,6 @@ char editorReadKey(void) {
   return c;
 }
 
-// TODO: BETTER COMMENTS
 int getCursorPosition(int *rows, int *cols) {
   char buf[32];
   unsigned int i = 0;
@@ -122,6 +123,30 @@ int getWindowSize(int *rows, int *cols) {
   }
 }
 
+/* APPEND BUFFER  */
+struct abuf {
+  char *b;
+  int len;
+};
+
+#define ABUF_INIT {NULL, 0}
+
+void abAppend(struct abuf *ab, const char *s, int len) {
+  // ask realloc for a memory block of size (original string + s)
+  char *newb = realloc(ab->b, ab->len + len);
+
+  // memcpy returns null sometimes when reallocation fails
+  if (newb == NULL) return;
+  
+  memcpy(&newb[ab->len], s, len);
+  ab->b = newb;
+  ab->len += len;
+}
+
+void abFree(struct abuf *ab) {
+  free(ab->b);
+}
+
 /* INPUT */
 void editorProcessKeypress(void) {
   char c = editorReadKey();
@@ -136,30 +161,39 @@ void editorProcessKeypress(void) {
 }
 
 /* OUTPUT */
-void editorDrawRows(void) {
+void editorDrawRows(struct abuf *ab) {
   int y;
   for (y = 0; y < E.screenrows; y++) {
-    write(STDOUT_FILENO, "~\r\n", 3);
+    abAppend(ab, "~", 1);
+
+    if (y < E.screenrows - 1) {
+      abAppend(ab, "\r\n", 2);
+    }
   };
 }
 
 void editorRefreshScreen(void) {
+  struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
   // entire screen argument (2J).
-  write(STDOUT_FILENO, "\x1b[2J", 4);
+  abAppend(&ab, "\x1b[2J", 4);
   // The escape character (\x1b[) and reposition cursor command (H).
-  write(STDOUT_FILENO, "\x1b[H", 3);
+  abAppend(&ab, "\x1b[H", 3);
 
-  editorDrawRows();
+  editorDrawRows(&ab);
 
-  write(STDOUT_FILENO, "\x1b[H", 3);
+  abAppend(&ab, "\x1b[H", 3);
+
+  // Write the AppendBuffer output to stdout all at once rather than doing lots of small writes.
+  write(STDOUT_FILENO, ab.b, ab.len);
+  abFree(&ab);
 }
 
 /* INIT */
 void initEditor(void) {
   if (getWindowSize(&E.screenrows, &E.screencols) == -1)
     die("getWindowSize");
-}
+} 
 
 int main(void) {
   enableRawMode();
