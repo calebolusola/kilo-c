@@ -166,6 +166,10 @@ void editorDrawRows(struct abuf *ab) {
   for (y = 0; y < E.screenrows; y++) {
     abAppend(ab, "~", 1);
 
+    // Clear each line as we redraw it using the K command (erase inline)
+    abAppend(ab, "\x1b[K", 3);
+
+    // Draw tildae on the left of each line
     if (y < E.screenrows - 1) {
       abAppend(ab, "\r\n", 2);
     }
@@ -175,14 +179,18 @@ void editorDrawRows(struct abuf *ab) {
 void editorRefreshScreen(void) {
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
-  // entire screen argument (2J).
-  abAppend(&ab, "\x1b[2J", 4);
+  
+  // h & l (set and reset) commands with ?25 argument to show cursor
+  abAppend(&ab, "\x1b[?25l", 6);
   // The escape character (\x1b[) and reposition cursor command (H).
   abAppend(&ab, "\x1b[H", 3);
 
   editorDrawRows(&ab);
 
   abAppend(&ab, "\x1b[H", 3);
+  // l (reset) command with ?25 argument to hide cursor
+  abAppend(&ab, "\x1b[?25h", 6);
+
 
   // Write the AppendBuffer output to stdout all at once rather than doing lots of small writes.
   write(STDOUT_FILENO, ab.b, ab.len);
