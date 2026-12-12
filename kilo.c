@@ -8,7 +8,10 @@
 #include <termios.h>
 #include <unistd.h>
 
+/* DEFINES */
 #define CTRL_KEY(k) ((k) & 0x1f)
+
+#define KILO_VERSION "0.0.1"
 
 /* DATA */
 struct editorConfig {
@@ -136,16 +139,15 @@ void abAppend(struct abuf *ab, const char *s, int len) {
   char *newb = realloc(ab->b, ab->len + len);
 
   // memcpy returns null sometimes when reallocation fails
-  if (newb == NULL) return;
-  
+  if (newb == NULL)
+    return;
+
   memcpy(&newb[ab->len], s, len);
   ab->b = newb;
   ab->len += len;
 }
 
-void abFree(struct abuf *ab) {
-  free(ab->b);
-}
+void abFree(struct abuf *ab) { free(ab->b); }
 
 /* INPUT */
 void editorProcessKeypress(void) {
@@ -164,7 +166,26 @@ void editorProcessKeypress(void) {
 void editorDrawRows(struct abuf *ab) {
   int y;
   for (y = 0; y < E.screenrows; y++) {
-    abAppend(ab, "~", 1);
+    // Draw a welcome prompt on the screen
+    if (y == E.screenrows / 3) {
+      char welcome[80];
+      int welcomelen = snprintf(welcome, sizeof(welcome),
+                                "Kilo editor -- version %s", KILO_VERSION);
+      if (welcomelen > E.screencols)
+        welcomelen = E.screencols;
+
+      // Center the prompt on the screen
+      int padding = (E.screencols - welcomelen) / 2;
+      if (padding > 0) {
+          abAppend(ab, "~", 1);
+          padding--;
+      }
+      while (padding-- > 0) abAppend(ab, " ", 1);
+      
+      abAppend(ab, welcome, welcomelen);
+    } else {
+      abAppend(ab, "~", 1);
+    }
 
     // Clear each line as we redraw it using the K command (erase inline)
     abAppend(ab, "\x1b[K", 3);
@@ -179,7 +200,7 @@ void editorDrawRows(struct abuf *ab) {
 void editorRefreshScreen(void) {
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
-  
+
   // h & l (set and reset) commands with ?25 argument to show cursor
   abAppend(&ab, "\x1b[?25l", 6);
   // The escape character (\x1b[) and reposition cursor command (H).
@@ -191,8 +212,8 @@ void editorRefreshScreen(void) {
   // l (reset) command with ?25 argument to hide cursor
   abAppend(&ab, "\x1b[?25h", 6);
 
-
-  // Write the AppendBuffer output to stdout all at once rather than doing lots of small writes.
+  // Write the AppendBuffer output to stdout all at once rather than doing lots
+  // of small writes.
   write(STDOUT_FILENO, ab.b, ab.len);
   abFree(&ab);
 }
@@ -201,7 +222,7 @@ void editorRefreshScreen(void) {
 void initEditor(void) {
   if (getWindowSize(&E.screenrows, &E.screencols) == -1)
     die("getWindowSize");
-} 
+}
 
 int main(void) {
   enableRawMode();
