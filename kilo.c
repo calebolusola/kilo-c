@@ -15,6 +15,7 @@
 
 /* DATA */
 struct editorConfig {
+  int cx, cy;
   int screenrows;
   int screencols;
   struct termios orig_termios;
@@ -74,8 +75,27 @@ char editorReadKey(void) {
     if (nread == -1 && errno != EAGAIN)
       die("read");
   }
-  return c;
-}
+
+  if (c == '\x1b') {
+    char seq[3];
+
+    if (read(STDIN_FILENO, &seq[0], 1) != 1) return '\x1b';
+    if (read(STDIN_FILENO, &seq[1], 1) != 1) return '\x1b';
+
+    if (seq[0] == '[') {
+      switch (seq[1]) {
+        case 'A': return 'w';
+        case 'B': return 's';
+        case 'C': return 'd';
+        case 'D': return 'a';
+      } 
+    }
+
+      return '\x1b';
+    } else {
+      return c;
+    }
+  }
 
 int getCursorPosition(int *rows, int *cols) {
   char buf[32];
@@ -139,7 +159,7 @@ void abAppend(struct abuf *ab, const char *s, int len) {
   char *newb = realloc(ab->b, ab->len + len);
 
   // memcpy returns null sometimes when reallocation fails
-  if (newb == NULL)
+  if (newb == NULL) 
     return;
 
   memcpy(&newb[ab->len], s, len);
@@ -150,6 +170,23 @@ void abAppend(struct abuf *ab, const char *s, int len) {
 void abFree(struct abuf *ab) { free(ab->b); }
 
 /* INPUT */
+void editorMoveCursor(char key) {
+  switch (key) {
+  case 'a':
+    E.cx--;
+    break;
+  case 'd':
+    E.cx++;
+    break;
+  case 'w':
+    E.cy--;
+    break;
+  case 's':
+    E.cy++;
+    break;
+  }
+}
+
 void editorProcessKeypress(void) {
   char c = editorReadKey();
 
@@ -158,6 +195,13 @@ void editorProcessKeypress(void) {
     write(STDOUT_FILENO, "\x1b[2J", 4);
     write(STDOUT_FILENO, "\x1b[H", 3);
     exit(0);
+    break;
+
+  case 'w':
+  case 'a':
+  case 's':
+  case 'd':
+    editorMoveCursor(c);
     break;
   }
 }
@@ -177,11 +221,12 @@ void editorDrawRows(struct abuf *ab) {
       // Center the prompt on the screen
       int padding = (E.screencols - welcomelen) / 2;
       if (padding > 0) {
-          abAppend(ab, "~", 1);
-          padding--;
+        abAppend(ab, "~", 1);
+        padding--;
       }
-      while (padding-- > 0) abAppend(ab, " ", 1);
-      
+      while (padding-- > 0)
+        abAppend(ab, " ", 1);
+
       abAppend(ab, welcome, welcomelen);
     } else {
       abAppend(ab, "~", 1);
@@ -201,15 +246,22 @@ void editorRefreshScreen(void) {
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
 
-  // h & l (set and reset) commands with ?25 argument to show cursor
+  // h & l (set and reset) commands with ?25 argument to show/hide cursor. Prevents cursor flickering
+  // l command to hide cursor
   abAppend(&ab, "\x1b[?25l", 6);
+
   // The escape character (\x1b[) and reposition cursor command (H).
   abAppend(&ab, "\x1b[H", 3);
 
   editorDrawRows(&ab);
 
-  abAppend(&ab, "\x1b[H", 3);
-  // l (reset) command with ?25 argument to hide cursor
+  // Move the cursor to the current position
+  char buf[32];
+  // terminal uses 1-based indexing
+  snprintf(buf, sizeof(buf), "\x1b[%d;%dH", E.cy + 1, E.cx + 1);
+  abAppend(&ab, buf, strlen(buf));
+
+  // h command to show cursor after the draw is completed (prevents flickering)
   abAppend(&ab, "\x1b[?25h", 6);
 
   // Write the AppendBuffer output to stdout all at once rather than doing lots
@@ -220,6 +272,9 @@ void editorRefreshScreen(void) {
 
 /* INIT */
 void initEditor(void) {
+  E.cx = 0;
+  E.cy = 0;
+
   if (getWindowSize(&E.screenrows, &E.screencols) == -1)
     die("getWindowSize");
 }
