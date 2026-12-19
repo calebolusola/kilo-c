@@ -13,6 +13,13 @@
 
 #define KILO_VERSION "0.0.1"
 
+enum editorKey {
+  ARROW_LEFT = 1000,
+  ARROW_RIGHT,
+  ARROW_UP,
+  ARROW_DOWN
+};
+
 /* DATA */
 struct editorConfig {
   int cx, cy;
@@ -67,7 +74,7 @@ void enableRawMode(void) {
     die("tcsetattr");
 }
 
-char editorReadKey(void) {
+int editorReadKey(void) {
   // Wait for one keypress and return it
   int nread;
   char c = '\0';
@@ -84,10 +91,10 @@ char editorReadKey(void) {
 
     if (seq[0] == '[') {
       switch (seq[1]) {
-        case 'A': return 'w';
-        case 'B': return 's';
-        case 'C': return 'd';
-        case 'D': return 'a';
+        case 'A': return ARROW_UP;
+        case 'B': return ARROW_DOWN;
+        case 'C': return ARROW_RIGHT;
+        case 'D': return ARROW_LEFT;
       } 
     }
 
@@ -170,25 +177,25 @@ void abAppend(struct abuf *ab, const char *s, int len) {
 void abFree(struct abuf *ab) { free(ab->b); }
 
 /* INPUT */
-void editorMoveCursor(char key) {
+void editorMoveCursor(int key) {
   switch (key) {
-  case 'a':
+  case ARROW_LEFT:
     E.cx--;
     break;
-  case 'd':
+  case ARROW_RIGHT:
     E.cx++;
     break;
-  case 'w':
+  case ARROW_UP:
     E.cy--;
     break;
-  case 's':
+  case ARROW_DOWN:
     E.cy++;
     break;
   }
 }
 
 void editorProcessKeypress(void) {
-  char c = editorReadKey();
+  int c = editorReadKey();
 
   switch (c) {
   case CTRL_KEY('q'):
@@ -197,10 +204,10 @@ void editorProcessKeypress(void) {
     exit(0);
     break;
 
-  case 'w':
-  case 'a':
-  case 's':
-  case 'd':
+  case ARROW_DOWN:
+  case ARROW_UP:
+  case ARROW_LEFT:
+  case ARROW_RIGHT:
     editorMoveCursor(c);
     break;
   }
