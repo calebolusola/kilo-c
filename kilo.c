@@ -13,12 +13,7 @@
 
 #define KILO_VERSION "0.0.1"
 
-enum editorKey {
-  ARROW_LEFT = 1000,
-  ARROW_RIGHT,
-  ARROW_UP,
-  ARROW_DOWN
-};
+enum editorKey { ARROW_LEFT = 1000, ARROW_RIGHT, ARROW_UP, ARROW_DOWN };
 
 /* DATA */
 struct editorConfig {
@@ -86,23 +81,29 @@ int editorReadKey(void) {
   if (c == '\x1b') {
     char seq[3];
 
-    if (read(STDIN_FILENO, &seq[0], 1) != 1) return '\x1b';
-    if (read(STDIN_FILENO, &seq[1], 1) != 1) return '\x1b';
+    if (read(STDIN_FILENO, &seq[0], 1) != 1)
+      return '\x1b';
+    if (read(STDIN_FILENO, &seq[1], 1) != 1)
+      return '\x1b';
 
     if (seq[0] == '[') {
       switch (seq[1]) {
-        case 'A': return ARROW_UP;
-        case 'B': return ARROW_DOWN;
-        case 'C': return ARROW_RIGHT;
-        case 'D': return ARROW_LEFT;
-      } 
+      case 'A':
+        return ARROW_UP;
+      case 'B':
+        return ARROW_DOWN;
+      case 'C':
+        return ARROW_RIGHT;
+      case 'D':
+        return ARROW_LEFT;
+      }
     }
 
-      return '\x1b';
-    } else {
-      return c;
-    }
+    return '\x1b';
+  } else {
+    return c;
   }
+}
 
 int getCursorPosition(int *rows, int *cols) {
   char buf[32];
@@ -166,7 +167,7 @@ void abAppend(struct abuf *ab, const char *s, int len) {
   char *newb = realloc(ab->b, ab->len + len);
 
   // memcpy returns null sometimes when reallocation fails
-  if (newb == NULL) 
+  if (newb == NULL)
     return;
 
   memcpy(&newb[ab->len], s, len);
@@ -180,16 +181,24 @@ void abFree(struct abuf *ab) { free(ab->b); }
 void editorMoveCursor(int key) {
   switch (key) {
   case ARROW_LEFT:
-    E.cx--;
+    if (E.cx != 0) {
+      E.cx--;
+    }
     break;
   case ARROW_RIGHT:
-    E.cx++;
+    if (E.cx != E.screencols - 1) {
+      E.cx++;
+    }
     break;
   case ARROW_UP:
-    E.cy--;
+    if (E.cy != 0) {
+      E.cy--;
+    }
     break;
   case ARROW_DOWN:
-    E.cy++;
+    if (E.cy != E.screenrows - 1) {
+      E.cy++;
+    }
     break;
   }
 }
@@ -253,8 +262,8 @@ void editorRefreshScreen(void) {
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
 
-  // h & l (set and reset) commands with ?25 argument to show/hide cursor. Prevents cursor flickering
-  // l command to hide cursor
+  // h & l (set and reset) commands with ?25 argument to show/hide cursor.
+  // Prevents cursor flickering l command to hide cursor
   abAppend(&ab, "\x1b[?25l", 6);
 
   // The escape character (\x1b[) and reposition cursor command (H).
