@@ -46,7 +46,7 @@ struct editorConfig {
   struct termios orig_termios;
 };
 
-struct editorConfig E;
+static struct editorConfig E;
 
 /* TERMINAL */
 static void die(const char *s) {
@@ -155,6 +155,7 @@ static int editorReadKey(void) {
         return HOME_KEY;
       case 'F':
         return END_KEY;
+      default: ;
       }
     }
     return '\x1b';
@@ -233,7 +234,7 @@ static void abAppend(struct abuf *ab, const char *s, int len) {
   ab->len += len;
 }
 
-static void abFree(struct abuf *ab) { free(ab->b); }
+static void abFree(const struct abuf *ab) { free(ab->b); }
 
 /* FILE I/O */
 static void editorOpen(void) {
@@ -275,14 +276,13 @@ static void editorMoveCursor(int key) {
 }
 
 static void editorProcessKeypress(void) {
-  int c = editorReadKey();
+  const int c = editorReadKey();
 
   switch (c) {
   case CTRL_KEY('q'):
     write(STDOUT_FILENO, "\x1b[2J", 4);
     write(STDOUT_FILENO, "\x1b[H", 3);
     exit(0);
-    break;
 
   case HOME_KEY:
     E.cx = 0;
@@ -304,6 +304,7 @@ static void editorProcessKeypress(void) {
   case ARROW_RIGHT:
     editorMoveCursor(c);
     break;
+  default: ;
   }
 }
 
