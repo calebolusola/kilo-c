@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/_types/_ssize_t.h>
 #include <sys/ioctl.h>
+#include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -26,10 +28,24 @@ enum editorKey {
 };
 
 /* DATA */
+
+typedef struct erow {
+  int size;
+  char *chars;
+} erow;
+
 struct editorConfig {
+  // x and y positon of the cursor
   int cx, cy;
+
+  // height and width values for the current terminal
   int screenrows;
   int screencols;
+
+  // number of rows with characters to display
+  int numrows;
+  erow row;
+
   struct termios orig_termios;
 };
 
@@ -221,6 +237,18 @@ void abAppend(struct abuf *ab, const char *s, int len) {
 
 void abFree(struct abuf *ab) { free(ab->b); }
 
+/* FILE I/O */
+void editorOpen(void) {
+  char *line = "Hello, world!";
+  ssize_t linelen = 13;
+
+  E.row.size = linelen;
+  E.row.chars = malloc(linelen + 1);
+  memcpy(E.row.chars, line, linelen);
+  E.row.chars[linelen] = '\0';
+  E.numrows = 1;
+}
+
 /* INPUT */
 void editorMoveCursor(int key) {
   switch (key) {
@@ -284,6 +312,9 @@ void editorProcessKeypress(void) {
 void editorDrawRows(struct abuf *ab) {
   int y;
   for (y = 0; y < E.screenrows; y++) {
+    if (y >= E.numrows) {
+      
+    
     // Draw a welcome prompt on the screen
     if (y == E.screenrows / 3) {
       char welcome[80];
@@ -295,6 +326,7 @@ void editorDrawRows(struct abuf *ab) {
       // Center the prompt on the screen
       int padding = (E.screencols - welcomelen) / 2;
       if (padding > 0) {
+        // Draw tildae on the left of each line
         abAppend(ab, "~", 1);
         padding--;
       }
@@ -305,11 +337,15 @@ void editorDrawRows(struct abuf *ab) {
     } else {
       abAppend(ab, "~", 1);
     }
+    } else {
+      int len = E.row.size;
+      if (len > E.screencols) len = E.screencols;
+      abAppend(ab, E.row.chars, len);
+    }
 
     // Clear each line as we redraw it using the K command (erase inline)
     abAppend(ab, "\x1b[K", 3);
 
-    // Draw tildae on the left of each line
     if (y < E.screenrows - 1) {
       abAppend(ab, "\r\n", 2);
     }
@@ -345,9 +381,10 @@ void editorRefreshScreen(void) {
 }
 
 /* INIT */
-void initEditor(void) {
+static void initEditor(void) {
   E.cx = 0;
   E.cy = 0;
+  E.numrows = 0;
 
   if (getWindowSize(&E.screenrows, &E.screencols) == -1)
     die("getWindowSize");
@@ -356,6 +393,7 @@ void initEditor(void) {
 int main(void) {
   enableRawMode();
   initEditor();
+  editorOpen();
 
   while (1) {
     editorRefreshScreen();
