@@ -1,8 +1,7 @@
-#include <_stdio.h>
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/_types/_ssize_t.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -159,9 +158,8 @@ static int editorReadKey(void) {
       }
     }
     return '\x1b';
-  } else {
-    return c;
   }
+  return c;
 }
 
 static int getCursorPosition(int *rows, int *cols) {
