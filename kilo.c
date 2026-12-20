@@ -129,7 +129,7 @@ static int editorReadKey(void) {
             return HOME_KEY;
           case '8':
             return END_KEY;
-          default: ;
+          default:;
           };
         }
       } else {
@@ -154,7 +154,7 @@ static int editorReadKey(void) {
         return HOME_KEY;
       case 'F':
         return END_KEY;
-      default: ;
+      default:;
       }
     }
     return '\x1b';
@@ -235,15 +235,35 @@ static void abAppend(struct abuf *ab, const char *s, int len) {
 static void abFree(const struct abuf *ab) { free(ab->b); }
 
 /* FILE I/O */
-static void editorOpen(void) {
-  char *line = "Hello, world!";
-  ssize_t linelen = 13;
+static void editorOpen(const char *filename) {
+  FILE *fp = fopen(filename, "r");
+  if (!fp)
+    die("fopen");
 
-  E.row.size = linelen;
-  E.row.chars = malloc(linelen + 1);
-  memcpy(E.row.chars, line, linelen);
-  E.row.chars[linelen] = '\0';
-  E.numrows = 1;
+  char *line = NULL;
+  size_t linecap = 0; // line capacity
+
+  // read the lines from a file, automatically allocating memory for each line
+  ssize_t linelen = getline(&line, &linecap, fp);
+  if (linelen != -1) {
+    // Strip newline and carriage return from the end of the line before copying
+    while (linelen > 0 &&
+           (line[linelen - 1] == '\n' || line[linelen - 1] == '\r'))
+      linelen--;
+
+    // Copy the line we read into the editor state object.
+    E.row.size = linelen;
+    E.row.chars = malloc(linelen + 1);
+    if (!E.row.chars)
+      die("malloc");
+
+    memcpy(E.row.chars, line, linelen);
+    E.row.chars[linelen] = '\0';
+    E.numrows = 1;
+  }
+
+  free(line);
+  fclose(fp);
 }
 
 /* INPUT */
@@ -269,7 +289,7 @@ static void editorMoveCursor(int key) {
       E.cy++;
     }
     break;
-  default: ;
+  default:;
   }
 }
 
@@ -302,7 +322,7 @@ static void editorProcessKeypress(void) {
   case ARROW_RIGHT:
     editorMoveCursor(c);
     break;
-  default: ;
+  default:;
   }
 }
 
@@ -310,33 +330,33 @@ static void editorProcessKeypress(void) {
 static void editorDrawRows(struct abuf *ab) {
   for (int y = 0; y < E.screenrows; y++) {
     if (y >= E.numrows) {
-      
-    
-    // Draw a welcome prompt on the screen
-    if (y == E.screenrows / 3) {
-      char welcome[80];
-      int welcomelen = snprintf(welcome, sizeof(welcome),
-                                "Kilo editor -- version %s", KILO_VERSION);
-      if (welcomelen > E.screencols)
-        welcomelen = E.screencols;
 
-      // Center the prompt on the screen
-      int padding = (E.screencols - welcomelen) / 2;
-      if (padding > 0) {
-        // Draw tilde on the left of each line
+      // Draw a welcome prompt on the screen
+      if (y == E.screenrows / 3) {
+        char welcome[80];
+        int welcomelen = snprintf(welcome, sizeof(welcome),
+                                  "Kilo editor -- version %s", KILO_VERSION);
+        if (welcomelen > E.screencols)
+          welcomelen = E.screencols;
+
+        // Center the prompt on the screen
+        int padding = (E.screencols - welcomelen) / 2;
+        if (padding > 0) {
+          // Draw tilde on the left of each line
+          abAppend(ab, "~", 1);
+          padding--;
+        }
+        while (padding-- > 0)
+          abAppend(ab, " ", 1);
+
+        abAppend(ab, welcome, welcomelen);
+      } else {
         abAppend(ab, "~", 1);
-        padding--;
       }
-      while (padding-- > 0)
-        abAppend(ab, " ", 1);
-
-      abAppend(ab, welcome, welcomelen);
-    } else {
-      abAppend(ab, "~", 1);
-    }
     } else {
       int len = E.row.size;
-      if (len > E.screencols) len = E.screencols;
+      if (len > E.screencols)
+        len = E.screencols;
       abAppend(ab, E.row.chars, len);
     }
 
@@ -387,10 +407,14 @@ static void initEditor(void) {
     die("getWindowSize");
 }
 
-int main(void) {
+int main(const int argc, char *argv[]) {
   enableRawMode();
   initEditor();
-  editorOpen();
+
+  // If a file was passed, open the file in the editor, else open a blank editor
+  if (argc >= 2) {
+    editorOpen(argv[1]);
+  }
 
   while (1) {
     editorRefreshScreen();
