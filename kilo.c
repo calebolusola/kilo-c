@@ -1,12 +1,9 @@
 #include <_stdio.h>
-#include <ctype.h>
 #include <errno.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/_types/_ssize_t.h>
 #include <sys/ioctl.h>
-#include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -52,7 +49,7 @@ struct editorConfig {
 struct editorConfig E;
 
 /* TERMINAL */
-void die(const char *s) {
+static void die(const char *s) {
   // Clear the screen on program exit.
   write(STDOUT_FILENO, "\x1b[2J", 4);
   write(STDOUT_FILENO, "\x1b[H", 3);
@@ -61,15 +58,15 @@ void die(const char *s) {
   exit(1);
 }
 
-void disableRawMode(void) {
+static void disableRawMode(void) {
   // Reset the terminal config to original.
-  // TCSAFLUSH wairs for queued terminal output to finish transmitting. then
+  // TCSAFLUSH waits for queued terminal output to finish transmitting. then
   // discards unread input.
   if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &E.orig_termios) == -1)
     die("tcsetattr");
 }
 
-void enableRawMode(void) {
+static void enableRawMode(void) {
   // get the current terminal attributes
   if (tcgetattr(STDIN_FILENO, &E.orig_termios) == -1)
     die("tcgetattr");
@@ -95,7 +92,7 @@ void enableRawMode(void) {
     die("tcsetattr");
 }
 
-int editorReadKey(void) {
+static int editorReadKey(void) {
   // Wait for one keypress and return it
   int nread;
   char c = '\0';
@@ -133,6 +130,7 @@ int editorReadKey(void) {
             return HOME_KEY;
           case '8':
             return END_KEY;
+          default: ;
           };
         }
       } else {
@@ -165,7 +163,7 @@ int editorReadKey(void) {
   }
 }
 
-int getCursorPosition(int *rows, int *cols) {
+static int getCursorPosition(int *rows, int *cols) {
   char buf[32];
   unsigned int i = 0;
 
@@ -193,7 +191,7 @@ int getCursorPosition(int *rows, int *cols) {
   return 0;
 }
 
-int getWindowSize(int *rows, int *cols) {
+static int getWindowSize(int *rows, int *cols) {
   struct winsize ws;
 
   // An ioctl call with a TIOCGWINSZ request places the rows & cols sizes into
@@ -222,7 +220,7 @@ struct abuf {
 
 #define ABUF_INIT {NULL, 0}
 
-void abAppend(struct abuf *ab, const char *s, int len) {
+static void abAppend(struct abuf *ab, const char *s, int len) {
   // ask realloc for a memory block of size (original string + s)
   char *newb = realloc(ab->b, ab->len + len);
 
@@ -235,10 +233,10 @@ void abAppend(struct abuf *ab, const char *s, int len) {
   ab->len += len;
 }
 
-void abFree(struct abuf *ab) { free(ab->b); }
+static void abFree(struct abuf *ab) { free(ab->b); }
 
 /* FILE I/O */
-void editorOpen(void) {
+static void editorOpen(void) {
   char *line = "Hello, world!";
   ssize_t linelen = 13;
 
@@ -250,7 +248,7 @@ void editorOpen(void) {
 }
 
 /* INPUT */
-void editorMoveCursor(int key) {
+static void editorMoveCursor(int key) {
   switch (key) {
   case ARROW_LEFT:
     if (E.cx != 0) {
@@ -272,10 +270,11 @@ void editorMoveCursor(int key) {
       E.cy++;
     }
     break;
+  default: ;
   }
 }
 
-void editorProcessKeypress(void) {
+static void editorProcessKeypress(void) {
   int c = editorReadKey();
 
   switch (c) {
@@ -309,9 +308,8 @@ void editorProcessKeypress(void) {
 }
 
 /* OUTPUT */
-void editorDrawRows(struct abuf *ab) {
-  int y;
-  for (y = 0; y < E.screenrows; y++) {
+static void editorDrawRows(struct abuf *ab) {
+  for (int y = 0; y < E.screenrows; y++) {
     if (y >= E.numrows) {
       
     
@@ -326,7 +324,7 @@ void editorDrawRows(struct abuf *ab) {
       // Center the prompt on the screen
       int padding = (E.screencols - welcomelen) / 2;
       if (padding > 0) {
-        // Draw tildae on the left of each line
+        // Draw tilde on the left of each line
         abAppend(ab, "~", 1);
         padding--;
       }
@@ -352,7 +350,7 @@ void editorDrawRows(struct abuf *ab) {
   };
 }
 
-void editorRefreshScreen(void) {
+static void editorRefreshScreen(void) {
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
 
@@ -399,6 +397,4 @@ int main(void) {
     editorRefreshScreen();
     editorProcessKeypress();
   }
-
-  return 0;
 }
