@@ -29,9 +29,10 @@ enum editorKey {
 
 /* DATA */
 
+// `erow` (editor row) represents one line in the file we read
 typedef struct erow {
-  int size;
-  char *chars;
+  int size;    // size of the row
+  char *chars; // pointer to the character buffer that contains the row's text
 } erow;
 
 struct editorConfig {
@@ -42,9 +43,8 @@ struct editorConfig {
   int screenrows;
   int screencols;
 
-  // number of rows with characters to display
-  int numrows;
-  erow row;
+  int numrows; // number of valid editor rows currently stored
+  erow *rows;  // pointer to the dynamically allocated array of editor rows
 
   struct termios orig_termios;
 };
@@ -85,8 +85,8 @@ static void enableRawMode(void) {
   // turn off canonical mode, terminal echo, and disable ctrl-c and ctrl-z
   raw.c_lflag &= ~(ECHO | ICANON | ISIG);
 
-  raw.c_cc[VMIN] = 0; // min bytes of input needed before read() can return to 0
-                      // (return as soon as there's any input to read)
+  raw.c_cc[VMIN] = 0; // minimum number of bytes required for read() to return
+                      // (return as soon as there's VMIN byes of input to read)
   raw.c_cc[VTIME] =
       1; // max amount of time to wait before read() returns (set to 100ms)
 
@@ -150,6 +150,7 @@ static int editorReadKey(void) {
           return HOME_KEY;
         case 'F':
           return END_KEY;
+        default:;
         }
       }
     } else if (seq[0] == 'O') {
@@ -170,8 +171,8 @@ static int getCursorPosition(int *rows, int *cols) {
   char buf[32];
   unsigned int i = 0;
 
-  // The n command gives us device status report. Giving it argument-6 queries
-  // for the current cursor position
+  // The CSI 6n requests a device status report containing the cursor position.
+  // Giving it argument-6 queries for the current cursor position.
   if (write(STDOUT_FILENO, "\x1b[6n", 4) != 4)
     return -1;
 
@@ -208,11 +209,29 @@ static int getWindowSize(int *rows, int *cols) {
     if (write(STDOUT_FILENO, "\x1b[999C\x1b[999B", 12) != 12)
       return -1;
     return getCursorPosition(rows, cols);
-  } else {
-    *cols = ws.ws_col;
-    *rows = ws.ws_row;
-    return 0;
   }
+  *cols = ws.ws_col;
+  *rows = ws.ws_row;
+  return 0;
+}
+
+/* ROW OPERATIONS */
+static void editorAppendRow(const char *s, const size_t len) {
+  // Resize the row array to accommodate one additional erow structure
+  E.rows = realloc(E.rows, sizeof(erow) * (E.numrows + 1));
+
+  // Set `at` to the index of the new erow structure we want to initialize
+  const int at = E.numrows;
+
+  // Copy data about the line we read into the editor state object.
+  E.rows[at].size = len;
+  // allocate memory for the actual characters including '\0' terminator
+  E.rows[at].chars = malloc(len + 1);
+  // copy the characters we read to the buffer we created
+  memcpy(E.rows[at].chars, s, len);
+  E.rows[at].chars[len] = '\0'; // character terminator
+
+  E.numrows++;
 }
 
 /* APPEND BUFFER  */
@@ -227,7 +246,7 @@ static void abAppend(struct abuf *ab, const char *s, int len) {
   // ask realloc for a memory block of size (original string + s)
   char *newb = realloc(ab->b, ab->len + len);
 
-  // memcpy returns null sometimes when reallocation fails
+  // realloc returns NULL on allocation failure
   if (newb == NULL)
     return;
 
@@ -246,24 +265,16 @@ static void editorOpen(const char *filename) {
 
   char *line = NULL;
   size_t linecap = 0; // line capacity
+  // getline automatically resizes the `line` buffer to contain the line we read
+  ssize_t linelen;
 
-  // read the lines from a file, automatically allocating memory for each line
-  ssize_t linelen = getline(&line, &linecap, fp);
-  if (linelen != -1) {
+  while ((linelen = getline(&line, &linecap, fp)) != -1) {
     // Strip newline and carriage return from the end of the line before copying
     while (linelen > 0 &&
            (line[linelen - 1] == '\n' || line[linelen - 1] == '\r'))
       linelen--;
-
-    // Copy the line we read into the editor state object.
-    E.row.size = linelen;
-    E.row.chars = malloc(linelen + 1);
-    if (!E.row.chars)
-      die("malloc");
-
-    memcpy(E.row.chars, line, linelen);
-    E.row.chars[linelen] = '\0';
-    E.numrows = 1;
+    // append a row to the editor for every line we read from the file
+    editorAppendRow(line, linelen);
   }
 
   free(line);
@@ -271,7 +282,7 @@ static void editorOpen(const char *filename) {
 }
 
 /* INPUT */
-static void editorMoveCursor(int key) {
+static void editorMoveCursor(const int key) {
   switch (key) {
   case ARROW_LEFT:
     if (E.cx != 0) {
@@ -335,7 +346,7 @@ static void editorDrawRows(struct abuf *ab) {
   for (int y = 0; y < E.screenrows; y++) {
     if (y >= E.numrows) {
 
-      // Draw a welcome prompt on the screen
+      // Draw a welcome prompt on the screen if no file is open
       if (E.numrows == 0 && y == E.screenrows / 3) {
         char welcome[80];
         int welcomelen = snprintf(welcome, sizeof(welcome),
@@ -358,10 +369,10 @@ static void editorDrawRows(struct abuf *ab) {
         abAppend(ab, "~", 1);
       }
     } else {
-      int len = E.row.size;
+      int len = E.rows[y].size;
       if (len > E.screencols)
         len = E.screencols;
-      abAppend(ab, E.row.chars, len);
+      abAppend(ab, E.rows[y].chars, len);
     }
 
     // Clear each line as we redraw it using the K command (erase inline)
@@ -406,6 +417,7 @@ static void initEditor(void) {
   E.cx = 0;
   E.cy = 0;
   E.numrows = 0;
+  E.rows = NULL;
 
   if (getWindowSize(&E.screenrows, &E.screencols) == -1)
     die("getWindowSize");
