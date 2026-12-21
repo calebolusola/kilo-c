@@ -31,7 +31,7 @@ enum editorKey {
 
 // `erow` (editor row) represents one line in the file we read
 typedef struct erow {
-  int size;    // size of the row
+  size_t size; // size of the row
   char *chars; // pointer to the character buffer that contains the row's text
 } erow;
 
@@ -99,6 +99,7 @@ static int editorReadKey(void) {
   // Wait for one keypress and return it
   int nread;
   char c = '\0';
+  // Keep retrying until it receives a byte
   while ((nread = read(STDIN_FILENO, &c, 1)) != 1) {
     if (nread == -1 && errno != EAGAIN)
       die("read");
@@ -218,7 +219,12 @@ static int getWindowSize(int *rows, int *cols) {
 /* ROW OPERATIONS */
 static void editorAppendRow(const char *s, const size_t len) {
   // Resize the row array to accommodate one additional erow structure
-  E.rows = realloc(E.rows, sizeof(erow) * (E.numrows + 1));
+  erow *newRows = realloc(E.rows, sizeof(erow) * (E.numrows + 1));
+
+  if (newRows == NULL) // realloc can fail
+    die("realloc");
+
+  E.rows = newRows;
 
   // Set `at` to the index of the new erow structure we want to initialize
   const int at = E.numrows;
@@ -227,6 +233,8 @@ static void editorAppendRow(const char *s, const size_t len) {
   E.rows[at].size = len;
   // allocate memory for the actual characters including '\0' terminator
   E.rows[at].chars = malloc(len + 1);
+  if (E.rows[at].chars == NULL)
+    die("malloc");
   // copy the characters we read to the buffer we created
   memcpy(E.rows[at].chars, s, len);
   E.rows[at].chars[len] = '\0'; // character terminator
@@ -237,12 +245,12 @@ static void editorAppendRow(const char *s, const size_t len) {
 /* APPEND BUFFER  */
 struct abuf {
   char *b;
-  int len;
+  size_t len;
 };
 
 #define ABUF_INIT {NULL, 0}
 
-static void abAppend(struct abuf *ab, const char *s, int len) {
+static void abAppend(struct abuf *ab, const char *s, const size_t len) {
   // ask realloc for a memory block of size (original string + s)
   char *newb = realloc(ab->b, ab->len + len);
 
@@ -369,9 +377,10 @@ static void editorDrawRows(struct abuf *ab) {
         abAppend(ab, "~", 1);
       }
     } else {
-      int len = E.rows[y].size;
-      if (len > E.screencols)
-        len = E.screencols;
+      size_t len = E.rows[y].size;
+      // Viewport boundary handling
+      if (len > (size_t)E.screencols)
+        len = (size_t)E.screencols;
       abAppend(ab, E.rows[y].chars, len);
     }
 
