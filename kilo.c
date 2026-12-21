@@ -251,12 +251,15 @@ struct abuf {
 #define ABUF_INIT {NULL, 0}
 
 static void abAppend(struct abuf *ab, const char *s, const size_t len) {
+  if (len > SIZE_MAX - ab->len)
+    die("buffer size overflow");
+
   // ask realloc for a memory block of size (original string + s)
   char *newb = realloc(ab->b, ab->len + len);
 
   // realloc returns NULL on allocation failure
   if (newb == NULL)
-    return;
+    die("realloc");
 
   memcpy(&newb[ab->len], s, len);
   ab->b = newb;
