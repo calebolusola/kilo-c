@@ -265,6 +265,27 @@ static void abAppend(struct abuf *ab, const char *s, const size_t len) {
 
 static void abFree(const struct abuf *ab) { free(ab->b); }
 
+// Handle partial write edge case
+static void writeAll(const int fd, const char *buf, const size_t len) {
+  size_t written = 0;
+
+  while (written < len) {
+    const ssize_t n = write(fd, buf + written, len - written);
+
+    if (n == -1) {
+      if (errno == EINTR)
+        continue;
+
+      die("write");
+    }
+
+    if (n == 0)
+      die("write");
+
+    written += (size_t)n;
+  }
+}
+
 /* FILE I/O */
 static void editorOpen(const char *filename) {
   FILE *fp = fopen(filename, "r");
@@ -417,7 +438,7 @@ static void editorRefreshScreen(void) {
 
   // Write the AppendBuffer output to stdout all at once rather than doing lots
   // of small writes.
-  write(STDOUT_FILENO, ab.b, ab.len);
+  writeAll(STDOUT_FILENO, ab.b, ab.len);
   abFree(&ab);
 }
 
