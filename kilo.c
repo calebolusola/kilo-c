@@ -36,10 +36,11 @@ typedef struct erow {
 } erow;
 
 struct editorConfig {
-  // x and y positon of the cursor
-  int cx, cy;
+  int cx, cy; // x and y positon of the cursor
+  // Row offset, i.e., document row currently at the top of the visible screen.
+  int rowoff;
 
-  // height and width values for the current terminal
+  // Height and width values for the current terminal
   int screenrows;
   int screencols;
 
@@ -268,8 +269,8 @@ static void abAppend(struct abuf *ab, const char *s, const size_t len) {
 
 static void abFree(const struct abuf *ab) { free(ab->b); }
 
-// Handle partial write edge case
 static void writeAll(const int fd, const char *buf, const size_t len) {
+  // Handle partial write edge case
   size_t written = 0;
 
   while (written < len) {
@@ -332,7 +333,8 @@ static void editorMoveCursor(const int key) {
     }
     break;
   case ARROW_DOWN:
-    if (E.cy != E.screenrows - 1) {
+    if (E.cy < E.numrows) {
+      // allow the cursor to advance past the bottom of the screen
       E.cy++;
     }
     break;
@@ -376,8 +378,8 @@ static void editorProcessKeypress(void) {
 /* OUTPUT */
 static void editorDrawRows(struct abuf *ab) {
   for (int y = 0; y < E.screenrows; y++) {
-    if (y >= E.numrows) {
-
+    const int filerow = y + E.rowoff;
+    if (filerow >= E.numrows) {
       // Draw a welcome prompt on the screen if no file is open
       if (E.numrows == 0 && y == E.screenrows / 3) {
         char welcome[80];
@@ -401,11 +403,11 @@ static void editorDrawRows(struct abuf *ab) {
         abAppend(ab, "~", 1);
       }
     } else {
-      size_t len = E.rows[y].size;
+      size_t len = E.rows[filerow].size;
       // Viewport boundary handling
       if (len > (size_t)E.screencols)
         len = (size_t)E.screencols;
-      abAppend(ab, E.rows[y].chars, len);
+      abAppend(ab, E.rows[filerow].chars, len);
     }
 
     // Clear each line as we redraw it using the K command (erase inline)
@@ -417,7 +419,21 @@ static void editorDrawRows(struct abuf *ab) {
   };
 }
 
+static void editorScroll(void) {
+  if (E.cy < E.rowoff) {
+    // Check if the cursor is above the visible window. If so, scroll up to
+    // where the cursor is
+    E.rowoff = E.cy;
+  }
+  if (E.cy >= E.rowoff + E.screenrows) {
+    // Check if the cursor has moved past the bottom of the visible window
+    E.rowoff = E.cy - E.screenrows + 1;
+  }
+}
+
 static void editorRefreshScreen(void) {
+  editorScroll();
+
   struct abuf ab = ABUF_INIT;
   // The escape character (\x1b[), and erase in display command with clear
 
@@ -430,10 +446,9 @@ static void editorRefreshScreen(void) {
 
   editorDrawRows(&ab);
 
-  // Move the cursor to the current position
   char buf[32];
-  // terminal uses 1-based indexing
-  snprintf(buf, sizeof(buf), "\x1b[%d;%dH", E.cy + 1, E.cx + 1);
+  //  Move the cursor to position %d;%dH. The terminal uses 1-based indexing
+  snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (E.cy - E.rowoff) + 1, E.cx + 1);
   abAppend(&ab, buf, strlen(buf));
 
   // h command to show cursor after the draw is completed (prevents flickering)
@@ -449,6 +464,7 @@ static void editorRefreshScreen(void) {
 static void initEditor(void) {
   E.cx = 0;
   E.cy = 0;
+  E.rowoff = 0;
   E.numrows = 0;
   E.rows = NULL;
 
