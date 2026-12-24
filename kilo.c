@@ -36,11 +36,14 @@ typedef struct erow {
 } erow;
 
 struct editorConfig {
+  // Cursor coordinates.
   int cx, cy; // x and y positon of the cursor
-  // Row offset, i.e., document row currently at the top of the visible screen.
-  int rowoff;
 
-  // Height and width values for the current terminal
+  // Viewport offsets
+  int rowoff; // Row offset, i.e., curr. document row at the top of the screen.
+  int coloff; // Column offset
+
+  // No. of visible terminal rows & columns.
   int screenrows;
   int screencols;
 
@@ -357,6 +360,7 @@ static void editorProcessKeypress(void) {
   case END_KEY:
     E.cx = E.screencols - 1;
     break;
+  // TODO: handle PG_DOWN properly for docs longer than terminal screen
   case PAGE_UP:
   case PAGE_DOWN: {
     int times = E.screenrows;
@@ -403,11 +407,13 @@ static void editorDrawRows(struct abuf *ab) {
         abAppend(ab, "~", 1);
       }
     } else {
-      size_t len = E.rows[filerow].size;
+      size_t len = E.rows[filerow].size - E.coloff;
+      if (len < 0)
+        len = 0;
       // Viewport boundary handling
       if (len > (size_t)E.screencols)
         len = (size_t)E.screencols;
-      abAppend(ab, E.rows[filerow].chars, len);
+      abAppend(ab, &E.rows[filerow].chars[E.coloff], len);
     }
 
     // Clear each line as we redraw it using the K command (erase inline)
@@ -425,9 +431,16 @@ static void editorScroll(void) {
     // where the cursor is
     E.rowoff = E.cy;
   }
+  // Check if the cursor has moved past the bottom of the visible window
   if (E.cy >= E.rowoff + E.screenrows) {
-    // Check if the cursor has moved past the bottom of the visible window
     E.rowoff = E.cy - E.screenrows + 1;
+  }
+  // Handle horizontal scrolling
+  if (E.cx < E.coloff) {
+    E.coloff = E.cx;
+  }
+  if (E.cx >= E.coloff + E.screencols) {
+    E.coloff = E.cx - E.screencols + 1;
   }
 }
 
@@ -465,6 +478,7 @@ static void initEditor(void) {
   E.cx = 0;
   E.cy = 0;
   E.rowoff = 0;
+  E.coloff = 0;
   E.numrows = 0;
   E.rows = NULL;
 
